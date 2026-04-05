@@ -105,6 +105,8 @@ if __name__ == '__main__':
     parser.add_argument("--reconstruction_path", help="path to saved reconstruction")
     args = parser.parse_args()
 
+    args.datapath = args.imagedir
+
     args.stereo = False
     torch.multiprocessing.set_start_method('spawn')
 

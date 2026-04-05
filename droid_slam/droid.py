@@ -1,7 +1,8 @@
 import torch
 import lietorch
 import numpy as np
-from main import VPRModel
+# from main import VPRModel
+from main_GSV import VPRModel
 import torchvision
 from droid_net import DroidNet
 from depth_video import DepthVideo
@@ -64,81 +65,107 @@ class Droid:
         self.load_clipvpr_weights()
     
     def load_clipvpr_weights(self):
-        self.clipvpr_encoder = VPRModel(
-            #---- Encoder
-            backbone_arch='resnet50',
-            pretrained=True,
-            layers_to_freeze=2,
-            layers_to_crop=[4], # 4 crops the last resnet layer, 3 crops the 3rd, ...etc
+        # self.clipvpr_encoder = VPRModel(
+        #     #---- Encoder
+        #     backbone_arch='resnet50',
+        #     pretrained=True,
+        #     layers_to_freeze=2,
+        #     layers_to_crop=[4], # 4 crops the last resnet layer, 3 crops the 3rd, ...etc
             
-            #---- Aggregator
-            # agg_arch='CosPlace',
-            # agg_config={'in_dim': 2048,
-            #             'out_dim': 2048},
-            # agg_arch='GeM',
-            # agg_config={'p': 3},
+        #     #---- Aggregator
+        #     # agg_arch='CosPlace',
+        #     # agg_config={'in_dim': 2048,
+        #     #             'out_dim': 2048},
+        #     # agg_arch='GeM',
+        #     # agg_config={'p': 3},
             
-            # agg_arch='ConvAP',
-            # agg_config={'in_channels': 2048,
-            #             'out_channels': 2048},
+        #     # agg_arch='ConvAP',
+        #     # agg_config={'in_channels': 2048,
+        #     #             'out_channels': 2048},
 
-            agg_arch='MixVPR',
-            agg_config={'in_channels' : 2048+256, #change this to 1024 if no clip, but 2048 with clip 
-                    'in_h' : 20,
-                    'in_w' : 20,
-                    'out_channels' : 1024,
-                    'mix_depth' : 4,
-                    'mlp_ratio' : 1,
-                    'out_rows' : 4}, # the output dim will be (out_rows * out_channels)
+        #     agg_arch='MixVPR',
+        #     agg_config={'in_channels' : 2048+256, #change this to 1024 if no clip, but 2048 with clip 
+        #             'in_h' : 20,
+        #             'in_w' : 20,
+        #             'out_channels' : 1024,
+        #             'mix_depth' : 4,
+        #             'mlp_ratio' : 1,
+        #             'out_rows' : 4}, # the output dim will be (out_rows * out_channels)
             
-            #---- Train hyperparameters
-            lr=0.05, # 0.0002 for adam, 0.05 or sgd (needs to change according to batch size)
-            optimizer='sgd', # sgd, adamw
-            weight_decay=0.001, # 0.001 for sgd and 0 for adam,
-            momentum=0.9,
-            warmpup_steps=650,
-            milestones=[5, 10, 15, 25, 45],
-            lr_mult=0.3,
+        #     #---- Train hyperparameters
+        #     lr=0.05, # 0.0002 for adam, 0.05 or sgd (needs to change according to batch size)
+        #     optimizer='sgd', # sgd, adamw
+        #     weight_decay=0.001, # 0.001 for sgd and 0 for adam,
+        #     momentum=0.9,
+        #     warmpup_steps=650,
+        #     milestones=[5, 10, 15, 25, 45],
+        #     lr_mult=0.3,
 
-            #----- Loss functions
-            # example: ContrastiveLoss, TripletMarginLoss, MultiSimilarityLoss,
-            # FastAPLoss, CircleLoss, SupConLoss,
-            loss_name='MultiSimilarityLoss',
-            miner_name='MultiSimilarityMiner', # example: TripletMarginMiner, MultiSimilarityMiner, PairMarginMiner
-            miner_margin=0.1,
-            faiss_gpu=False,
-            superpoint_weights='', # path to superpoint_v1.pth goes here
-        )
-        self.clipvpr_encoder.to(torch.device('cuda:0'))
+        #     #----- Loss functions
+        #     # example: ContrastiveLoss, TripletMarginLoss, MultiSimilarityLoss,
+        #     # FastAPLoss, CircleLoss, SupConLoss,
+        #     loss_name='MultiSimilarityLoss',
+        #     miner_name='MultiSimilarityMiner', # example: TripletMarginMiner, MultiSimilarityMiner, PairMarginMiner
+        #     miner_margin=0.1,
+        #     faiss_gpu=False,
+        #     superpoint_weights='', # path to superpoint_v1.pth goes here
+        # )
+        # self.clipvpr_encoder.to(torch.device('cuda:0'))
 
-        #load the model weights from the mode_p[ath]
-        model_path = '' # path to resnet model weights
-        # self.clipvpr_encoder.load_from_checkpoint(model_path)
-        self.clipvpr_encoder.load_state_dict(torch.load(model_path)['state_dict'])
-        self.clipvpr_encoder.to(torch.device('cuda:0')).eval()
+        # #load the model weights from the mode_p[ath]
+        # model_path = '' # path to resnet model weights
+        # # self.clipvpr_encoder.load_from_checkpoint(model_path)
+        # self.clipvpr_encoder.load_state_dict(torch.load(model_path)['state_dict'])
+        # self.clipvpr_encoder.to(torch.device('cuda:0')).eval()
 
+        model_path = 'weights/VPR_checkpoints/resnet50_epoch(04)_step(2350)_R1[0.9135]_R5[0.9766].ckpt'
+        print(f"[*] Loading VPR weights from {model_path}...")
+        self.clipvpr_encoder = VPRModel.load_from_checkpoint(model_path)
+
+        self.clipvpr_encoder.eval()
+        self.clipvpr_encoder.cuda()
+        print("[*] VPR Model successfully loaded and ready for Loop Closure!")
 
     def check_loop_candidates(self, image, i):
-        pil_img = torchvision.transforms.ToPILImage()(image.squeeze())
+        self.loop_candidates[i] = []
+        # pil_img = torchvision.transforms.ToPILImage()(image.squeeze())
         # print(droid.clipv=pr_encoder.llm.device()) 
-        im_feat = self.clipvpr_encoder(
-            self.clipvpr_encoder.tf_vpr(image).to(torch.device('cuda:0')),
-            self.clipvpr_encoder.llm_preprocess(pil_img).unsqueeze(0).to(torch.device('cuda:0')))
+        # im_feat = self.clipvpr_encoder(
+        #     self.clipvpr_encoder.tf_vpr(image).to(torch.device('cuda:0')),
+        #     self.clipvpr_encoder.llm_preprocess(pil_img).unsqueeze(0).to(torch.device('cuda:0')))
+        import torchvision.transforms as T
+        vpr_transform = T.Compose([
+            T.Resize((224, 224), antialias=True),
+            T.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+        ])
+
+        if not torch.any(i == self.video.tstamp):
+            return
+
+        vpr_input = vpr_transform(image.cpu().float() / 255.0).to('cuda:0')
+
+        im_feat = self.clipvpr_encoder(vpr_input)
+
         # print(im_feat.shape)
         #add into faiss_index with a specified index 
         if torch.any(i == self.video.tstamp):            
             self.clipvpr_encoder.faiss_index.add_with_ids(im_feat.cpu().detach().numpy(), np.asarray([i]).astype(np.int64))
             # droid.clipvpr_encoder.faiss_index.add(im_feat.cpu().detach().numpy())
             # G.add_nodes_from([t])
-        self.loop_candidates[i] = []
+
         if i > 0:
-            D, I = self.clipvpr_encoder.faiss_index.search(im_feat.cpu().detach().numpy(), 3) # Only returns top3 places with highest similarity
-            # print(f"Distance: {D}\nIndices: {I}")
+            D, I = self.clipvpr_encoder.faiss_index.search(im_feat.cpu().detach().numpy(), 50) # Only returns top3 places with highest similarity
+            print(f"Distance: {D}\nIndices: {I}")
 
             #TODO: need to add a check for the actual distance between features 
 
+            # filter out the indices that are too close to t and the distance is too large
+            dist_thresh = 0.5
+            valid_mask = (np.abs(I[0] - i) > self.lcd_range) & (D[0] < dist_thresh)
+            I = I[0][valid_mask]
+
             #filter the indices so that they are not within 10 frames of t 
-            I = I[0][np.where(np.abs(I[0] - i) > self.lcd_range)]
+            # I = I[0][np.where(np.abs(I[0] - i) > self.lcd_range)]
             # print(I.tolist())
             
             if len(I) > 0:
@@ -146,15 +173,16 @@ class Droid:
                 for j in I.tolist():
                     if torch.any(j == self.video.tstamp[:self.video.counter.value]) and torch.any(i == self.video.tstamp[:self.video.counter.value]): #check if the index is a keyframe
                         print("both are keyframes", i, j, self.video.tstamp[:self.video.counter.value])
-                        ind = torch.where(j == self.video.tstamp)[0][0].item()
+                        ind_j = torch.where(j == self.video.tstamp)[0][0].item()
+                        ind_i = torch.where(i == self.video.tstamp)[0][0].item()
                         self.loop_candidates[i].append(j)
-                        jj = torch.tensor([j]).to(torch.device('cuda:0'))
-                        ii = torch.tensor([i]).to(torch.device('cuda:0')).repeat(len(jj))
-                        # ii_cat = torch.cat([ii, jj], dim=0)
-                        # jj_cat = torch.cat([jj, ii], dim=0)
+                        jj = torch.tensor([ind_j], device='cuda:0')
+                        ii = torch.tensor([ind_i], device='cuda:0').repeat(len(jj))
+                        ii_cat = torch.cat([ii, jj], dim=0)
+                        jj_cat = torch.cat([jj, ii], dim=0)
                         # droid.frontend.graph.print_edges()
                         # self.frontend.graph.add_factors(ii, jj, remove=False)
-                        # self.frontend.graph.add_factors(ii_cat, jj_cat, remove=False)
+                        self.frontend.graph.add_factors(ii_cat, jj_cat, remove=False)
                         # droid.frontend.graph.print_edges()
                         print("Added factors! UwU!", ii, jj)
             
